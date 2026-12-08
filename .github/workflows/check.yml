@@ -1,0 +1,22 @@
+# The homes gate, run by localci on the owner's machine (the game jars, a JDK 25, the EULA-accepted
+# test server folder and access to the private arbor repo are there, never on GitHub). On GitHub
+# the job is skipped by its `if` (no hosted runner is started, no minutes are used): localci runs it
+# as actor `localci` and posts the result as the `localci` check on the PR.
+name: check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    if: github.actor == 'localci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: arbor main (fresh clone; homes builds and runs against it)
+        run: gh repo clone dmccoystephenson/mc-arbor "$RUNNER_TEMP/mc-arbor" -- --depth 1 -q
+      - name: check.sh (build against arbor, real 26.3 server with the bot)
+        run: ARBOR_REPO="$RUNNER_TEMP/mc-arbor" JAVA_HOME="${ARBOR_JDK:-/root/scratch/jdk25/jdk-25.0.5.1+2}" ./check.sh
