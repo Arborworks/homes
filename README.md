@@ -1,7 +1,7 @@
 # homes: /sethome and /home for Arbor
 
 `/sethome` saves where you stand (dimension, position, facing); `/home` takes you back, across
-dimensions too. A mod for [Arbor](https://github.com/Arborworks/arbor) (private repo `Arborworks/arbor`), the
+dimensions too. A mod for [Arbor](https://github.com/Arborworks/arbor), the
 clean-room Minecraft 26.3 mod loader, built on its public API only.
 
 - Homes are Arbor per-player data in a side file next to the server
@@ -39,8 +39,9 @@ Game files are never in this repo: `MC_SERVER_JAR` (default `$ARBOR_DL/jar/serve
 only starts if the Minecraft EULA was accepted (`ARBOR_EULA_FILE`, see the top of `check.sh`). The
 test server is bound to 127.0.0.1 and runs in offline mode.
 
-On pull requests `check.sh` runs through localci on the owner's machine
-(`.github/workflows/check.yml`; on GitHub the job is skipped by its `if`, so no hosted runner starts). The job builds against the machine's mc-arbor checkout at its last-fetched `origin/main` (localci jobs have no GitHub credentials).
+`check.sh` needs the official 26.3 server jar, a JDK 25, an eula.txt you accepted, and an Arbor checkout
+(`ARBOR_REPO`, default `../arbor`). On pull requests the maintainer's own runner runs it and posts the
+`localci` check (`.github/workflows/check.yml`; on GitHub that job is skipped, so no hosted runner starts).
 
 ## Install
 
