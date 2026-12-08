@@ -40,7 +40,7 @@ only starts if the Minecraft EULA was accepted (`ARBOR_EULA_FILE`, see the top o
 test server is bound to 127.0.0.1 and runs in offline mode.
 
 On pull requests `check.sh` runs through localci on the owner's machine
-(`.github/workflows/check.yml`; on GitHub the job is skipped by its `if`, so no hosted runner starts).
+(`.github/workflows/check.yml`; on GitHub the job is skipped by its `if`, so no hosted runner starts). The job builds against the machine's mc-arbor checkout at its last-fetched `origin/main` (localci jobs have no GitHub credentials).
 
 ## Install
 
