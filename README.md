@@ -1,7 +1,7 @@
-# mc-arbor-homes: /sethome and /home for Arbor
+# homes: /sethome and /home for Arbor
 
 `/sethome` saves where you stand (dimension, position, facing); `/home` takes you back, across
-dimensions too. A mod for [Arbor](https://github.com/dmccoystephenson/mc-arbor) (private repo `mc-arbor`), the
+dimensions too. A mod for [Arbor](https://github.com/Arborworks/arbor) (private repo `Arborworks/arbor`), the
 clean-room Minecraft 26.3 mod loader, built on its public API only.
 
 - Homes are Arbor per-player data in a side file next to the server

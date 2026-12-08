@@ -1,4 +1,4 @@
-rootProject.name = "mc-arbor-homes"
+rootProject.name = "homes"
 
 // The mod compiles against arbor's api from a checkout of arbor (a composite build), so there is
 // nothing to publish: -ParborRepo=PATH or ARBOR_REPO=PATH, default ../mc-arbor next to this repo.
