@@ -3,7 +3,7 @@
 # builds arbor's agent, then proves the mod on a real 26.3 server on a fresh temporary world
 # (scripts/run-homes-test.sh), deleted afterwards.
 #
-#   JAVA_HOME=<jdk 25> [ARBOR_REPO=<arbor checkout, default ../mc-arbor>] ./check.sh
+#   JAVA_HOME=<jdk 25> [ARBOR_REPO=<arbor checkout, default ../arbor, else ../mc-arbor>] ./check.sh
 #
 # Game files are never in this repo: MC_SERVER_JAR (default $ARBOR_DL/jar/server.jar,
 # ARBOR_DL default /root/scratch/arbor-dl). EULA: the server only starts if eula=true is in
@@ -12,7 +12,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 25}"
-export ARBOR_REPO="$(cd "${ARBOR_REPO:-../mc-arbor}" && pwd)"
+if [ -z "${ARBOR_REPO:-}" ]; then ARBOR_REPO=../arbor; [ -d "$ARBOR_REPO" ] || ARBOR_REPO=../mc-arbor; fi
+export ARBOR_REPO="$(cd "$ARBOR_REPO" && pwd)"
 DL="${ARBOR_DL:-/root/scratch/arbor-dl}"
 export MC_SERVER_JAR="${MC_SERVER_JAR:-$DL/jar/server.jar}"
 
