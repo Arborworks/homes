@@ -34,19 +34,20 @@ trap arbor_cleanup EXIT
 
 start_server console.log
 wait_for '1 mod(s) loaded' 60
-wait_for 'loaded: /sethome, /home (game 26.3)' 60
+wait_for 'loaded: /sethome, /home, /delhome, /homes (game 26.3)' 60
 wait_for 'Done (' 240
-"${BOT[@]}" 30 --mark --back "${CMDS[@]}" > bot.log 2>&1 &
+"${BOT[@]}" 30 --mark --back --run="home nowhere" "${CMDS[@]}" > bot.log 2>&1 &
 BOT_PID=$!
 wait_for 'HomeBot has no home' 30
-wait_for 'home of HomeBot set at minecraft:overworld' 30
+wait_for "home 'home' of HomeBot set at minecraft:overworld" 30
 echo "execute in minecraft:the_nether run tp HomeBot 8 100 8" >&3
 wait_for 'teleported HomeBot home from minecraft:the_nether .* to minecraft:overworld .*; now at minecraft:overworld' 30
 wait_for 'HomeBot left the game' 40      # offline before the server stops
 wait "$BOT_PID" || true
 cat bot.log
 expect 'got reply: .*You have no home yet' bot.log "the no-home reply"
-expect 'got reply: .*Home set' bot.log "the home-set reply"
+expect "got reply: .*Home 'home' set at" bot.log "the home-set reply"
+expect "got reply: .*no home named 'nowhere'" bot.log "the unknown-home reply (lists your homes)"
 expect 'respawn packet' bot.log "the dimension change"
 expect 'back at the saved spot' bot.log "the bot coming home"
 stop_server
@@ -54,7 +55,7 @@ grep -E 'arbor' console.log | grep -v hooked
 
 start_server console2.log
 wait_for 'Done (' 240
-"${BOT[@]}" 20 --back "${CMDS[@]}" > bot2.log 2>&1 &
+"${BOT[@]}" 20 --back --run="homes" "${CMDS[@]}" > bot2.log 2>&1 &
 BOT_PID=$!
 wait_for 'HomeBot joined the game' 30
 sleep 2
@@ -65,6 +66,7 @@ wait_for 'home of HomeBot is not safe (minecraft:stone where your feet go' 30
 wait "$BOT_PID" || true
 cat bot2.log
 expect 'got reply: .*is not safe right now' bot2.log "the unsafe-home reply"
+expect 'got reply: .*Your homes \(1 of 5\)' bot2.log "the /homes chat fallback (the bot has no Arbor client, so no screen opens)"
 stop_server
 grep -E 'arbor' console2.log | grep -v hooked
 trap - EXIT
