@@ -4,6 +4,19 @@
 dimensions too. A mod for [Arbor](https://github.com/Arborworks/arbor), the
 clean-room Minecraft 26.3 mod loader, built on its public API only.
 
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/sethome [name]` | Save where you stand. No name = `home`. Same name again moves it. Up to 5 homes. |
+| `/home [name]` | Go there (action-bar "Welcome home"). Unknown names list your homes. |
+| `/delhome <name>` | Delete a home. |
+| `/homes` | A screen with every home: Go / Delete (asks to confirm) buttons and a "Set home here" field. Without Arbor on the client, the list prints in chat. |
+| `/homes list`, `/homes rename <old> <new>`, `/homes help` | Chat list, rename, help. |
+
+Names: up to 24 of `a-z 0-9 _ - .` (case is ignored). Needs Arbor 0.7.0 (server screens). Homes saved by
+the single-home version load unchanged as the home named `home`.
+
 - Homes are Arbor per-player data in a side file next to the server
   (`arbor-data/homes/players/<uuid>.properties`), never in the world save: they survive restarts,
   and removing the mod leaves the world as it was.

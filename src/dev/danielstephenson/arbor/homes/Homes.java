@@ -1,6 +1,12 @@
 package dev.danielstephenson.arbor.homes;
 
+import dev.danielstephenson.arbor.api.ArgType;
 import dev.danielstephenson.arbor.api.CommandSender;
+import dev.danielstephenson.arbor.api.Node;
+import dev.danielstephenson.arbor.api.ScreenEvents;
+import dev.danielstephenson.arbor.api.ScreenSession;
+import dev.danielstephenson.arbor.api.Ui;
+import dev.danielstephenson.arbor.api.UiScreen;
 import dev.danielstephenson.arbor.api.DataStore;
 import dev.danielstephenson.arbor.api.ArborMod;
 import dev.danielstephenson.arbor.api.Location;
@@ -11,7 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * {@code /sethome} saves where you stand (dimension, position, facing); {@code /home} takes you
@@ -25,12 +34,20 @@ import java.util.Set;
  * <p>Uses only arbor's public API: commands, per-player data, teleport, messages, block lookup.
  */
 public final class Homes implements ArborMod {
-    static final String KEY = "home";
     /** Blocks a player can stand in. Anything else at the feet or head counts as blocked. */
     static final Set<String> PASSABLE = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
     /** Blocks that are no floor: falling or burning. */
     static final Set<String> NO_FLOOR = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air",
             "minecraft:lava", "minecraft:fire", "minecraft:soul_fire");
+
+    /** The default home keeps its original key, so data saved before named homes loads unchanged. */
+    static final String DEFAULT = "home";
+    static final String PREFIX = "home.";
+    static final int MAX_HOMES = 5;
+    static final Pattern NAME = Pattern.compile("[a-z0-9_.-]{1,24}");
+
+    private ModContext context;
+    private ModLogger log;
 
     @Override
     public String id() {
@@ -39,54 +56,271 @@ public final class Homes implements ArborMod {
 
     @Override
     public void onLoad(ModContext context) {
-        ModLogger log = context.logger();
-        context.commands().command("sethome").executes(sender -> {
-            Optional<Player> who = sender.player();
-            if (who.isEmpty()) {
-                sender.reply("Only players have homes.");
+        this.context = context;
+        this.log = context.logger();
+        context.commands().command("sethome").optionalArgument("name", ArgType.WORD).executes(this::setHome);
+        context.commands().command("home").optionalArgument("name", ArgType.WORD)
+                .executes(s -> withPlayer(s, p -> go(p, s::reply, nameArg(s))));
+        context.commands().command("delhome").argument("name", ArgType.WORD).executes(s -> withPlayer(s, p -> {
+            String name = nameArg(s);
+            if (!exists(p, name)) {
+                s.reply(unknown(p, name));
                 return;
             }
-            Player p = who.get();
-            Location here = p.location();
-            context.playerData(p.uuid()).set(KEY, encode(here));
-            sender.reply("Home set: " + here);
-            log.info("home of " + p.name() + " set at " + here);
-        });
-        context.commands().command("home").executes(sender -> home(context, log, sender));
-        log.info("loaded: /sethome, /home (game " + context.gameVersion() + ")");
+            remove(p, name);
+            s.reply("Deleted home '" + name + "'." + left(p));
+        }));
+        context.commands().command("homes")
+                .literal("list", c -> c.executes(s -> withPlayer(s, p -> s.reply(listText(p)))))
+                .literal("help", c -> c.executes(s -> s.reply(HELP)))
+                .literal("rename", c -> c.argument("old", ArgType.WORD).argument("new", ArgType.WORD)
+                        .executes(s -> withPlayer(s, p -> s.reply(rename(p, norm(s.args().string("old")),
+                                norm(s.args().string("new")))))))
+                .executes(s -> withPlayer(s, this::openScreen));
+        log.info("loaded: /sethome, /home, /delhome, /homes (game " + context.gameVersion() + ")");
     }
 
-    private static void home(ModContext context, ModLogger log, CommandSender sender) {
+    static final String HELP = "Homes: /sethome [name] saves where you stand (no name = 'home'); /home [name] takes you "
+            + "there; /homes opens your list (/homes list prints it); /homes rename <old> <new>; /delhome <name>. "
+            + "Up to " + MAX_HOMES + " homes. Names: letters, digits, _ - .";
+
+    private interface PlayerAction {
+        void run(Player p);
+    }
+
+    private static void withPlayer(CommandSender sender, PlayerAction action) {
         Optional<Player> who = sender.player();
         if (who.isEmpty()) {
             sender.reply("Only players have homes.");
             return;
         }
-        Player p = who.get();
-        DataStore data = context.playerData(p.uuid());
-        Optional<Location> home = data.get(KEY).flatMap(Homes::decode);
+        action.run(who.get());
+    }
+
+    private static String nameArg(CommandSender s) {
+        return s.args().has("name") ? norm(s.args().string("name")) : DEFAULT;
+    }
+
+    static String norm(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    static String key(String name) {
+        return name.equals(DEFAULT) ? DEFAULT : PREFIX + name;
+    }
+
+    private DataStore data(Player p) {
+        return context.playerData(p.uuid());
+    }
+
+    private boolean exists(Player p, String name) {
+        return data(p).get(key(name)).flatMap(Homes::decode).isPresent();
+    }
+
+    private void remove(Player p, String name) {
+        data(p).remove(key(name));
+        log.info("home '" + name + "' of " + p.name() + " deleted");
+    }
+
+    /** Saved home names, the default first, then alphabetical. Entries that do not decode are ignored. */
+    List<String> names(Player p) {
+        DataStore d = data(p);
+        List<String> out = new ArrayList<>();
+        for (String k : new TreeSet<>(d.keys())) {
+            String name = k.equals(DEFAULT) ? DEFAULT : k.startsWith(PREFIX) ? k.substring(PREFIX.length()) : null;
+            if (name != null && NAME.matcher(name).matches() && d.get(k).flatMap(Homes::decode).isPresent()) {
+                out.add(name);
+            }
+        }
+        out.sort((a, b) -> a.equals(DEFAULT) ? -1 : b.equals(DEFAULT) ? 1 : a.compareTo(b));
+        return out;
+    }
+
+    private String left(Player p) {
+        int n = names(p).size();
+        return n == 0 ? " You have no homes now." : " You have " + n + " of " + MAX_HOMES + " homes.";
+    }
+
+    private String unknown(Player p, String name) {
+        List<String> all = names(p);
+        return all.isEmpty()
+                ? "You have no home named '" + name + "' (you have none yet). Stand where you want one and use /sethome."
+                : "You have no home named '" + name + "'. Your homes: " + String.join(", ", all) + ".";
+    }
+
+    private String listText(Player p) {
+        List<String> all = names(p);
+        if (all.isEmpty()) {
+            return "You have no homes yet. Stand where you want one and use /sethome [name].";
+        }
+        StringBuilder sb = new StringBuilder("Your homes (" + all.size() + " of " + MAX_HOMES + "):");
+        for (String n : all) {
+            sb.append("\n  ").append(n).append(" - ").append(describe(data(p).get(key(n)).flatMap(Homes::decode).get()));
+        }
+        return sb.append("\nUse /home <name>, /delhome <name>.").toString();
+    }
+
+    private static String describe(Location l) {
+        return l.dimension().replace("minecraft:", "") + " " + Math.round(l.x()) + " " + Math.round(l.y()) + " "
+                + Math.round(l.z());
+    }
+
+    private void setHome(CommandSender sender) {
+        withPlayer(sender, p -> {
+            String name = nameArg(sender);
+            if (!NAME.matcher(name).matches()) {
+                sender.reply("'" + name + "' is not a usable home name. Use up to 24 letters, digits, _ - .");
+                return;
+            }
+            sender.reply(save(p, name));
+        });
+    }
+
+    private String save(Player p, String name) {
+        boolean replacing = exists(p, name);
+        if (!replacing && names(p).size() >= MAX_HOMES) {
+            return "You already have " + MAX_HOMES + " homes (" + String.join(", ", names(p))
+                    + "). Use /delhome <name> to free one, or /sethome <one of these> to move it.";
+        }
+        Location here = p.location();
+        data(p).set(key(name), encode(here));
+        log.info("home '" + name + "' of " + p.name() + " set at " + here);
+        return (replacing ? "Moved home '" : "Home '") + name + (replacing ? "' to " : "' set at ") + describe(here)
+                + ". Use /home" + (name.equals(DEFAULT) ? "" : " " + name) + " to come back.";
+    }
+
+    private String rename(Player p, String from, String to) {
+        if (!exists(p, from)) {
+            return unknown(p, from);
+        }
+        if (!NAME.matcher(to).matches()) {
+            return "'" + to + "' is not a usable home name. Use up to 24 letters, digits, _ - .";
+        }
+        if (exists(p, to)) {
+            return "You already have a home named '" + to + "'.";
+        }
+        String value = data(p).get(key(from)).get();
+        Map<String, String> changes = new java.util.HashMap<>();
+        changes.put(key(to), value);
+        changes.put(key(from), null);
+        data(p).setAll(changes);
+        log.info("home '" + from + "' of " + p.name() + " renamed to '" + to + "'");
+        return "Renamed home '" + from + "' to '" + to + "'.";
+    }
+
+    /** Teleports {@code p} to the named home; every outcome is said through {@code say}. */
+    private void go(Player p, java.util.function.Consumer<String> say, String name) {
+        Optional<Location> home = data(p).get(key(name)).flatMap(Homes::decode);
         if (home.isEmpty()) {
-            sender.reply("You have no home yet. Stand where you want it and use /sethome.");
-            log.info(p.name() + " has no home");
+            say.accept(name.equals(DEFAULT) && names(p).isEmpty()
+                    ? "You have no home yet. Stand where you want it and use /sethome."
+                    : name.equals(DEFAULT) && !names(p).isEmpty()
+                    ? "You have no default home. Your homes: " + String.join(", ", names(p)) + ". Use /home <name>."
+                    : unknown(p, name));
+            log.info(p.name() + " has no home " + name);
             return;
         }
         Location to = home.get();
         List<String> problems = problems(context, to);
         if (!problems.isEmpty()) {
             String why = String.join("; ", problems);
-            sender.reply("Your home at " + to + " is not safe right now (" + why
-                    + "). Not teleporting; nothing was changed. Use /sethome somewhere safe.");
+            say.accept("Your home '" + name + "' at " + to + " is not safe right now (" + why
+                    + "). Not teleporting; nothing was changed. Use /sethome " + (name.equals(DEFAULT) ? "" : name + " ")
+                    + "somewhere safe.");
             log.info("home of " + p.name() + " is not safe (" + why + "), not teleported");
             return;
         }
         Location from = p.location();
         if (!p.teleport(to)) {
-            sender.reply("Could not take you home: the game refused or the dimension " + to.dimension() + " is gone.");
+            say.accept("Could not take you home: the game refused or the dimension " + to.dimension() + " is gone.");
             log.info("teleport of " + p.name() + " to " + to + " failed");
             return;
         }
-        p.sendActionBar("Welcome home, " + p.name());
+        p.sendActionBar("Welcome home" + (name.equals(DEFAULT) ? "" : " (" + name + ")") + ", " + p.name());
         log.info("teleported " + p.name() + " home from " + from + " to " + to + "; now at " + p.location());
+    }
+
+    // ---- the /homes screen (Arbor 0.7.0 server screens); players without Arbor get the chat list ----
+
+    private void openScreen(Player p) {
+        ScreenSession session;
+        try {
+            session = p.openScreen(listScreen(p, ""), events(p));
+        } catch (UnsupportedOperationException | IllegalArgumentException e) {
+            p.sendMessage(listText(p));
+            return;
+        }
+        if (!session.isOpen()) {
+            p.sendMessage(listText(p));
+        }
+    }
+
+    UiScreen listScreen(Player p, String note) {
+        List<String> all = names(p);
+        List<Node> rows = new ArrayList<>();
+        rows.add(Ui.label(all.isEmpty() ? "You have no homes yet." : "Your homes (" + all.size() + " of " + MAX_HOMES + ")"));
+        if (!note.isEmpty()) {
+            rows.add(Ui.label(note));
+        }
+        for (String n : all) {
+            Location l = data(p).get(key(n)).flatMap(Homes::decode).get();
+            rows.add(Ui.row(Ui.label(n + "  " + describe(l)), Ui.button("go-" + n, "Go"), Ui.button("del-" + n, "Delete")));
+        }
+        rows.add(Ui.row(Ui.textField("name", "name (blank = home)", ""), Ui.button("save", "Set home here")));
+        rows.add(Ui.button("close", "Done"));
+        return UiScreen.builder("Homes").root(Ui.frame(Ui.column(rows.toArray(Node[]::new)))).build();
+    }
+
+    private UiScreen confirmScreen(String name) {
+        return UiScreen.builder("Delete home?").root(Ui.frame(Ui.column(
+                Ui.label("Delete home '" + name + "'? This cannot be undone."),
+                Ui.row(Ui.button("yes", "Yes, delete"), Ui.button("no", "Keep it"))))).build();
+    }
+
+    private ScreenEvents events(Player p) {
+        return new ScreenEvents() {
+            @Override
+            public void onSubmit(ScreenSession s, String id, Map<String, String> fields) {
+                String name = fields.getOrDefault("name", "").trim();
+                if (id.equals("save")) {
+                    String n = name.isEmpty() ? DEFAULT : norm(name);
+                    refresh(s, NAME.matcher(n).matches() ? save(p, n)
+                            : "'" + n + "' is not a usable home name. Use up to 24 letters, digits, _ - .");
+                } else {
+                    onClick(s, id);
+                }
+            }
+
+            @Override
+            public void onClick(ScreenSession s, String id) {
+                if (id.equals("close")) {
+                    s.close();
+                } else if (id.startsWith("go-")) {
+                    s.close();
+                    go(p, p::sendMessage, id.substring(3));
+                } else if (id.startsWith("del-")) {
+                    String n = id.substring(4);
+                    pendingDelete = n;
+                    s.replace(confirmScreen(n));
+                } else if (id.equals("yes") && pendingDelete != null) {
+                    String n = pendingDelete;
+                    pendingDelete = null;
+                    remove(p, n);
+                    refresh(s, "Deleted home '" + n + "'.");
+                } else if (id.equals("no")) {
+                    pendingDelete = null;
+                    refresh(s, "");
+                } else if (id.equals("save")) {
+                    refresh(s, save(p, DEFAULT));
+                }
+            }
+
+            private String pendingDelete;
+
+            private void refresh(ScreenSession s, String note) {
+                s.replace(listScreen(p, note));
+            }
+        };
     }
 
     /** What is wrong with standing at {@code at} now; empty if it looks safe. */

@@ -1,0 +1,8 @@
+# Changelog
+
+## Unreleased
+
+- Named homes: `/sethome [name]`, `/home [name]`, `/delhome <name>`, up to 5 per player. The old single home is the one named `home`; existing data loads unchanged.
+- `/homes` opens a server screen (Arbor 0.7.0) listing homes with Go and Delete buttons (delete asks to confirm) and a Set home here field; chat list for clients without Arbor. `/homes list|rename|help`.
+- Clearer messages: no homes, unknown name (lists your homes), limit reached, bad name.
+- Requires Arbor 0.7.0.
