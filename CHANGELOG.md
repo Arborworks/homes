@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `/delhome` and `/sethome` on an existing home ask first: the reply has a clickable [Confirm] (or the command to type) that runs the same command with `confirm`, valid for 30 seconds per player and home. `confirm` without a request does nothing.
+- The question names the spot: a confirm only counts if the home is still where the question said and (for `/sethome`) you still stand where you stood then; otherwise nothing changes. The Homes screen asks too: Set home here on an existing name shows a Move it / Keep it step, and Delete confirms against the same spot.
+- A home whose stored value cannot be read counts as existing: `/sethome` asks before replacing it (the only way to repair it), `/homes rename` will not overwrite it.
+- Scripts, command blocks or macros that ran `/sethome <name>` on an existing home or `/delhome` as a player now get the question and must send the same command with `confirm` as well.
+
 ## 0.2.1 (2026-12-16)
 
 - Fixed: when the server cannot save (a full disk), setting or deleting a home and `/homes respawn` now tell the player that nothing was changed.
