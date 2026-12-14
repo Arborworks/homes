@@ -91,7 +91,7 @@ public final class Homes implements ArborMod {
     private static void withPlayer(CommandSender sender, PlayerAction action) {
         Optional<Player> who = sender.player();
         if (who.isEmpty()) {
-            sender.reply("Only players have homes.");
+            sender.reply("Only players have homes: this needs a player in the game, not the console.");
             return;
         }
         action.run(who.get());
@@ -157,7 +157,8 @@ public final class Homes implements ArborMod {
         for (String n : all) {
             sb.append("\n  ").append(n).append(" - ").append(describe(data(p).get(key(n)).flatMap(Homes::decode).get()));
         }
-        return sb.append("\nUse /home <name>, /delhome <name>.").toString();
+        return sb.append("\nUse /home <name> to go, /delhome <name> to delete, /homes rename <old> <new>, /homes help for all.")
+                .toString();
     }
 
     private static String describe(Location l) {
@@ -272,6 +273,9 @@ public final class Homes implements ArborMod {
         if (!note.isEmpty()) {
             rows.add(Ui.label(note));
         }
+        if (all.isEmpty()) {
+            rows.add(Ui.label("Stand where you want a home, type a name below (or leave it blank), then press Set home here."));
+        }
         for (String n : all) {
             Location l = data(p).get(key(n)).flatMap(Homes::decode).get();
             rows.add(Ui.row(Ui.label(n + "  " + describe(l)), Ui.button("go-" + n, "Go"), Ui.button("del-" + n, "Delete")));
@@ -281,9 +285,10 @@ public final class Homes implements ArborMod {
         return UiScreen.builder("Homes").root(Ui.frame(Ui.column(rows.toArray(Node[]::new)))).build();
     }
 
-    private UiScreen confirmScreen(String name) {
+    private UiScreen confirmScreen(Player p, String name) {
+        String where = data(p).get(key(name)).flatMap(Homes::decode).map(l -> " (" + describe(l) + ")").orElse("");
         return UiScreen.builder("Delete home?").root(Ui.frame(Ui.column(
-                Ui.label("Delete home '" + name + "'? This cannot be undone."),
+                Ui.label("Delete home '" + name + "'" + where + "? This cannot be undone."),
                 Ui.row(Ui.button("yes", "Yes, delete"), Ui.button("no", "Keep it"))))).build();
     }
 
@@ -310,7 +315,7 @@ public final class Homes implements ArborMod {
                 } else if (id.startsWith("del-")) {
                     String n = id.substring(4);
                     pendingDelete = n;
-                    s.replace(confirmScreen(n));
+                    s.replace(confirmScreen(p, n));
                 } else if (id.equals("yes") && pendingDelete != null) {
                     String n = pendingDelete;
                     pendingDelete = null;
