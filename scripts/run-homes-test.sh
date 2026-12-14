@@ -62,7 +62,7 @@ sleep 2
 echo "tp HomeBot ~20 ~ ~" >&3            # away from home; the bot then runs /home
 wait_for 'teleported HomeBot home from minecraft:overworld' 30
 echo "execute at HomeBot run setblock ~ ~ ~ minecraft:stone" >&3
-wait_for 'home of HomeBot is not safe (minecraft:stone where your feet go' 30
+wait_for 'home of HomeBot is not safe (stone where your feet go' 30
 wait "$BOT_PID" || true
 cat bot2.log
 expect 'got reply: .*is not safe right now' bot2.log "the unsafe-home reply"
