@@ -14,6 +14,28 @@ clean-room Minecraft 26.3 mod loader, built on its public API only.
 | `/homes` | A screen with every home: Go / Delete (asks to confirm) buttons and a "Set home here" field. Without Arbor on the client, the list prints in chat. |
 | `/homes list`, `/homes rename <old> <new>`, `/homes help` | Chat list, rename, help. |
 
+### In the game
+
+`/sethome` saves where you stand. With no name the home is called `home`; the reply gives the dimension and position:
+
+![The chat reply "Home 'home' set at overworld -1 -60 2. Use /home to come back."](docs/media/homes-sethome.png)
+
+`/homes list` prints every home in chat (here three of the five allowed), with the position of each:
+
+![/homes list in the chat: home, farm and mine with their dimensions and positions, and the hint to use /home <name> and /delhome <name>](docs/media/homes-list-chat.png)
+
+`/homes` on a client with Arbor opens the screen: one row per home with Go and Delete, a name field with "Set home here" (blank means `home`), and Done:
+
+![The Homes screen: "Your homes (3 of 5)" with rows for home, farm and mine, each with Go and Delete buttons, a name field, Set home here and Done](docs/media/homes-screen.png)
+
+Delete asks first, because it cannot be undone:
+
+![The confirmation "Delete home 'mine'? This cannot be undone." with the buttons Yes, delete and Keep it](docs/media/homes-delete-confirm.png)
+
+Go (or `/home farm`) takes you there and says so above the hotbar:
+
+![The action-bar text "Welcome home (farm), ArborDev" after going to the home farm](docs/media/homes-go-home.png)
+
 Names: up to 24 of `a-z 0-9 _ - .` (case is ignored). Needs Arbor 0.7.0 (server screens). Homes saved by
 the single-home version load unchanged as the home named `home`.
 
