@@ -169,11 +169,18 @@ public final class Homes implements ArborMod {
         withPlayer(sender, p -> {
             String name = nameArg(sender);
             if (!NAME.matcher(name).matches()) {
-                sender.reply("'" + name + "' is not a usable home name. Use up to 24 letters, digits, _ - .");
+                sender.reply(badName(name));
                 return;
             }
             sender.reply(save(p, name));
         });
+    }
+
+    /** Says which rule a rejected home name broke, so the player knows what to change. */
+    static String badName(String name) {
+        return name.length() > 24
+                ? "'" + name.substring(0, 24) + "...' is too long: a home name has at most 24 characters (it has " + name.length() + ")."
+                : "'" + name + "' has characters a home name cannot contain. Use only letters, digits, _ - . (no spaces).";
     }
 
     private String save(Player p, String name) {
@@ -182,10 +189,12 @@ public final class Homes implements ArborMod {
             return "You already have " + MAX_HOMES + " homes (" + String.join(", ", names(p))
                     + "). Use /delhome <name> to free one, or /sethome <one of these> to move it.";
         }
+        String before = replacing ? data(p).get(key(name)).flatMap(Homes::decode).map(Homes::describe).orElse("") : "";
         Location here = p.location();
         data(p).set(key(name), encode(here));
         log.info("home '" + name + "' of " + p.name() + " set at " + here);
         return (replacing ? "Moved home '" : "Home '") + name + (replacing ? "' to " : "' set at ") + describe(here)
+                + (before.isEmpty() ? "" : " (it was at " + before + ")")
                 + ". Use /home" + (name.equals(DEFAULT) ? "" : " " + name) + " to come back.";
     }
 
@@ -194,7 +203,7 @@ public final class Homes implements ArborMod {
             return unknown(p, from);
         }
         if (!NAME.matcher(to).matches()) {
-            return "'" + to + "' is not a usable home name. Use up to 24 letters, digits, _ - .";
+            return badName(to);
         }
         if (exists(p, to)) {
             return "You already have a home named '" + to + "'.";
@@ -224,15 +233,16 @@ public final class Homes implements ArborMod {
         List<String> problems = problems(context, to);
         if (!problems.isEmpty()) {
             String why = String.join("; ", problems);
-            say.accept("Your home '" + name + "' at " + to + " is not safe right now (" + why
-                    + "). Not teleporting; nothing was changed. Use /sethome " + (name.equals(DEFAULT) ? "" : name + " ")
-                    + "somewhere safe.");
+            say.accept("Your home '" + name + "' (" + describe(to) + ") is not safe right now: " + why
+                    + ". You were not moved and nothing was changed. Walk to a safe spot and use /sethome"
+                    + (name.equals(DEFAULT) ? "" : " " + name) + " to replace it.");
             log.info("home of " + p.name() + " is not safe (" + why + "), not teleported");
             return;
         }
         Location from = p.location();
         if (!p.teleport(to)) {
-            say.accept("Could not take you home: the game refused or the dimension " + to.dimension() + " is gone.");
+            say.accept("Could not take you to home '" + name + "': the game refused the teleport or its dimension ("
+                    + to.dimension().replace("minecraft:", "") + ") is gone. You were not moved and the home is kept.");
             log.info("teleport of " + p.name() + " to " + to + " failed");
             return;
         }
@@ -284,8 +294,7 @@ public final class Homes implements ArborMod {
                 String name = fields.getOrDefault("name", "").trim();
                 if (id.equals("save")) {
                     String n = name.isEmpty() ? DEFAULT : norm(name);
-                    refresh(s, NAME.matcher(n).matches() ? save(p, n)
-                            : "'" + n + "' is not a usable home name. Use up to 24 letters, digits, _ - .");
+                    refresh(s, NAME.matcher(n).matches() ? save(p, n) : badName(n));
                 } else {
                     onClick(s, id);
                 }
@@ -332,17 +341,22 @@ public final class Homes implements ArborMod {
             return problems;
         }
         if (!PASSABLE.contains(feet.get())) {
-            problems.add(feet.get() + " where your feet go");
+            problems.add(plain(feet.get()) + " where your feet go");
         }
         String head = context.server().blockAt(offset(at, 1)).orElse("?");
         if (!PASSABLE.contains(head)) {
-            problems.add(head + " where your head goes");
+            problems.add(plain(head) + " where your head goes");
         }
         String floor = context.server().blockAt(offset(at, -1)).orElse("?");
         if (NO_FLOOR.contains(floor)) {
-            problems.add(floor + " below you");
+            problems.add(plain(floor) + " below you");
         }
         return problems;
+    }
+
+    /** {@code minecraft:oak_log} as {@code oak log}, for messages players read. */
+    static String plain(String id) {
+        return id.replace("minecraft:", "").replace('_', ' ');
     }
 
     private static Location offset(Location l, int dy) {
