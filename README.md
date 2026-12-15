@@ -12,6 +12,7 @@ clean-room Minecraft 26.3 mod loader, built on its public API only.
 | `/home [name]` | Go there (action-bar "Welcome home"). Unknown names list your homes. |
 | `/delhome <name>` | Delete a home. |
 | `/homes` | A screen with every home: Go / Delete (asks to confirm) buttons and a "Set home here" field. Without Arbor on the client, the list prints in chat. |
+| `/homes respawn [on\|off]` | Opt in to respawning at your default home (`home`) after a death, if it is safe; replaces a bed respawn while on. Off by default, per player. |
 | `/homes list`, `/homes rename <old> <new>`, `/homes help` | Chat list, rename, help. |
 
 ### In the game
@@ -47,6 +48,14 @@ the single-home version load unchanged as the home named `home`.
 - Console and command blocks: "Only players have homes."
 
 Until 12-07 this lived in Arbor (then called mc-lathe) as `mods/homes`; it moved here with the code unchanged apart from the package rename.
+
+## Respawn at home
+
+`/homes respawn on` makes the mod take you to your `home` right after you respawn from a death (Arbor's `Events.onPlayerRespawn`,
+available since Arbor 0.7.0). It is per player and off by default; the same safety check as `/home` applies, so an unsafe home
+leaves you where the game put you, with the reason. A vanilla client needs nothing: the teleport is an ordinary one.
+*Removing the mod:* the setting lives in the player's file under `arbor-data/homes/players/`, never in the world save; without
+the mod you simply respawn where the game puts you.
 
 ## Build and check
 

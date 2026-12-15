@@ -76,7 +76,20 @@ public final class Homes implements ArborMod {
                 .literal("rename", c -> c.argument("old", ArgType.WORD).argument("new", ArgType.WORD)
                         .executes(s -> withPlayer(s, p -> s.reply(rename(p, norm(s.args().string("old")),
                                 norm(s.args().string("new")))))))
+                .literal("respawn", c -> c
+                        .literal("on", on -> on.executes(s -> withPlayer(s, p -> setRespawn(s, p, true))))
+                        .literal("off", off -> off.executes(s -> withPlayer(s, p -> setRespawn(s, p, false))))
+                        .executes(s -> withPlayer(s, p -> s.reply("Respawn at home is " + (respawnAtHome(p) ? "on" : "off")
+                                + ". /homes respawn on|off changes it."))))
                 .executes(s -> withPlayer(s, this::openScreen));
+        // Events.onPlayerRespawn (Arbor 0.7.0): the new player object after a death. Opt-in per player; the home is
+        // checked for safety exactly as /home does, and nothing else about the respawn is changed.
+        context.events().onPlayerRespawn(p -> {
+            if (respawnAtHome(p) && exists(p, DEFAULT)) {
+                log.info(p.name() + " respawned: going to home");
+                go(p, p::sendMessage, DEFAULT);
+            }
+        });
         log.info("loaded: /sethome, /home, /delhome, /homes (game " + context.gameVersion() + ")");
     }
 
@@ -107,6 +120,23 @@ public final class Homes implements ArborMod {
 
     static String key(String name) {
         return name.equals(DEFAULT) ? DEFAULT : PREFIX + name;
+    }
+
+    static final String RESPAWN_KEY = "respawn.at.home";
+
+    private boolean respawnAtHome(Player p) {
+        return data(p).get(RESPAWN_KEY).filter("on"::equals).isPresent();
+    }
+
+    private void setRespawn(CommandSender s, Player p, boolean on) {
+        if (on) {
+            data(p).set(RESPAWN_KEY, "on");
+        } else {
+            data(p).remove(RESPAWN_KEY);
+        }
+        log.info(p.name() + " turned respawn at home " + (on ? "on" : "off"));
+        s.reply(on ? "After you die you will respawn at your home (the one named 'home'), if it is safe. This replaces a bed respawn. /homes respawn off undoes it."
+                : "Respawn at home is off: you respawn where the game puts you.");
     }
 
     private DataStore data(Player p) {

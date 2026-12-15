@@ -69,4 +69,36 @@ expect 'got reply: .*is not safe right now' bot2.log "the unsafe-home reply"
 expect 'got reply: .*Your homes \(1 of 5\)' bot2.log "the /homes chat fallback (the bot has no Arbor client, so no screen opens)"
 stop_server
 grep -E 'arbor' console2.log | grep -v hooked
+
+# 3. Respawn at home (Events.onPlayerRespawn, Arbor 0.7.0): the bot, in survival, sets its home 20 blocks from the
+#    spawn, turns /homes respawn on, is killed and respawns: the mod takes it to the home. With the option off
+#    (the default) a death moves nobody.
+start_server console3.log
+wait_for 'Done (' 240
+HomeBot3=(python3 -I "$ARBOR_REPO/scripts/join_bot.py" "$PORT" HomeBot --events)
+"${HomeBot3[@]}" 70 > bot3.log 2>&1 &
+BOT_PID=$!
+wait_for 'HomeBot joined the game' 30
+echo "gamemode survival HomeBot" >&3
+echo "tp HomeBot ~20 ~ ~" >&3
+sleep 1
+echo "execute as HomeBot run sethome" >&3
+wait_for "home 'home' of HomeBot set at" 30
+echo "kill HomeBot" >&3
+sleep 2
+echo 'tellraw HomeBot "arbor-cue respawn"' >&3
+sleep 4
+[ "$(grep -c 'respawned: going to home' console3.log)" = 0 ] || { echo "respawn at home ran while off" >&2; exit 1; }
+echo "execute as HomeBot run homes respawn on" >&3
+wait_for 'HomeBot turned respawn at home on' 30
+echo "kill HomeBot" >&3
+sleep 2
+echo 'tellraw HomeBot "arbor-cue respawn"' >&3
+wait_for 'HomeBot respawned: going to home' 30
+wait_for 'teleported HomeBot home from .* to minecraft:overworld' 30
+echo 'tellraw HomeBot "arbor-cue leave"' >&3
+wait "$BOT_PID" || true
+stop_server
+grep -q 'respawn.at.home=on' arbor-data/homes/players/*.properties || { echo "the option is not in the player data" >&2; exit 1; }
+grep -rIl 'respawn.at.home' world* 2>/dev/null && { echo "the option leaked into the world" >&2; exit 1; }
 trap - EXIT
