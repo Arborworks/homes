@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fixed: when the server cannot save (a full disk), setting or deleting a home and `/homes respawn` now tell the player that nothing was changed.
+- Requires Arbor 0.8.0: older versions treated an unreadable homes file as empty, so the next save could overwrite it.
 
 ## 0.2.0 (2026-12-15)
 
