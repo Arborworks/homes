@@ -62,13 +62,7 @@ public final class Homes implements ArborMod {
         context.commands().command("home").optionalArgument("name", ArgType.WORD)
                 .executes(s -> withPlayer(s, p -> go(p, s::reply, nameArg(s))));
         context.commands().command("delhome").argument("name", ArgType.WORD).executes(s -> withPlayer(s, p -> {
-            String name = nameArg(s);
-            if (!exists(p, name)) {
-                s.reply(unknown(p, name));
-                return;
-            }
-            remove(p, name);
-            s.reply("Deleted home '" + name + "'." + left(p));
+            s.reply(delete(p, nameArg(s)));
         }));
         context.commands().command("homes")
                 .literal("list", c -> c.executes(s -> withPlayer(s, p -> s.reply(listText(p)))))
@@ -128,11 +122,16 @@ public final class Homes implements ArborMod {
         return data(p).get(RESPAWN_KEY).filter("on"::equals).isPresent();
     }
 
-    private void setRespawn(CommandSender s, Player p, boolean on) {
-        if (on) {
-            data(p).set(RESPAWN_KEY, "on");
-        } else {
-            data(p).remove(RESPAWN_KEY);
+    void setRespawn(CommandSender s, Player p, boolean on) {
+        try {
+            if (on) {
+                data(p).set(RESPAWN_KEY, "on");
+            } else {
+                data(p).remove(RESPAWN_KEY);
+            }
+        } catch (java.io.UncheckedIOException e) {
+            s.reply(saveFailed(p, "change respawn at home", e));
+            return;
         }
         log.info(p.name() + " turned respawn at home " + (on ? "on" : "off"));
         s.reply(on ? "After you die you will respawn at your home (the one named 'home'), if it is safe. This replaces a bed respawn. /homes respawn off undoes it."
@@ -147,9 +146,25 @@ public final class Homes implements ArborMod {
         return data(p).get(key(name)).flatMap(Homes::decode).isPresent();
     }
 
-    private void remove(Player p, String name) {
-        data(p).remove(key(name));
+    /** Deletes the home and says so, or says the save failed (nothing changed: a failed save leaves the file as it was). */
+    String delete(Player p, String name) {
+        if (!exists(p, name)) {
+            return unknown(p, name);
+        }
+        try {
+            data(p).remove(key(name));
+        } catch (java.io.UncheckedIOException e) {
+            return saveFailed(p, "delete home '" + name + "'", e);
+        }
         log.info("home '" + name + "' of " + p.name() + " deleted");
+        return "Deleted home '" + name + "'." + left(p);
+    }
+
+    /** What the player is told when the disk refused a change. The store throws before it changes anything. */
+    private String saveFailed(Player p, String what, java.io.UncheckedIOException e) {
+        log.warn("could not " + what + " for " + p.name() + ": " + e.getMessage() + " (nothing was changed)");
+        return "Could not " + what + ": the server could not write your data (disk full or not writable?). Nothing was changed; "
+                + "tell a server admin.";
     }
 
     /** Saved home names, the default first, then alphabetical. Entries that do not decode are ignored. */
@@ -214,7 +229,7 @@ public final class Homes implements ArborMod {
                 : "'" + name + "' has characters a home name cannot contain. Use only letters, digits, _ - . (no spaces).";
     }
 
-    private String save(Player p, String name) {
+    String save(Player p, String name) {
         boolean replacing = exists(p, name);
         if (!replacing && names(p).size() >= MAX_HOMES) {
             return "You already have " + MAX_HOMES + " homes (" + String.join(", ", names(p))
@@ -222,14 +237,18 @@ public final class Homes implements ArborMod {
         }
         String before = replacing ? data(p).get(key(name)).flatMap(Homes::decode).map(Homes::describe).orElse("") : "";
         Location here = p.location();
-        data(p).set(key(name), encode(here));
+        try {
+            data(p).set(key(name), encode(here));
+        } catch (java.io.UncheckedIOException e) {
+            return saveFailed(p, "save home '" + name + "'", e);
+        }
         log.info("home '" + name + "' of " + p.name() + " set at " + here);
         return (replacing ? "Moved home '" : "Home '") + name + (replacing ? "' to " : "' set at ") + describe(here)
                 + (before.isEmpty() ? "" : " (it was at " + before + ")")
                 + ". Use /home" + (name.equals(DEFAULT) ? "" : " " + name) + " to come back.";
     }
 
-    private String rename(Player p, String from, String to) {
+    String rename(Player p, String from, String to) {
         if (!exists(p, from)) {
             return unknown(p, from);
         }
@@ -243,7 +262,11 @@ public final class Homes implements ArborMod {
         Map<String, String> changes = new java.util.HashMap<>();
         changes.put(key(to), value);
         changes.put(key(from), null);
-        data(p).setAll(changes);
+        try {
+            data(p).setAll(changes);
+        } catch (java.io.UncheckedIOException e) {
+            return saveFailed(p, "rename home '" + from + "'", e);
+        }
         log.info("home '" + from + "' of " + p.name() + " renamed to '" + to + "'");
         return "Renamed home '" + from + "' to '" + to + "'.";
     }
@@ -349,8 +372,7 @@ public final class Homes implements ArborMod {
                 } else if (id.equals("yes") && pendingDelete != null) {
                     String n = pendingDelete;
                     pendingDelete = null;
-                    remove(p, n);
-                    refresh(s, "Deleted home '" + n + "'.");
+                    refresh(s, delete(p, n));
                 } else if (id.equals("no")) {
                     pendingDelete = null;
                     refresh(s, "");
