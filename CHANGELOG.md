@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: when the server cannot save (a full disk), setting or deleting a home and `/homes respawn` now tell the player that nothing was changed.
+
 ## 0.2.0 (2026-12-15)
 
 - Fixed: a saved home with a non-finite or absurd coordinate is ignored instead of teleporting a player there.
