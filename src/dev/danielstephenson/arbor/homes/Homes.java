@@ -409,12 +409,25 @@ public final class Homes implements ArborMod {
             return Optional.empty();
         }
         try {
-            return Optional.of(new Location(f[0], Double.parseDouble(f[1]), Double.parseDouble(f[2]),
-                    Double.parseDouble(f[3]), Float.parseFloat(f[4]), Float.parseFloat(f[5])));
+            double x = Double.parseDouble(f[1]);
+            double y = Double.parseDouble(f[2]);
+            double z = Double.parseDouble(f[3]);
+            float yaw = Float.parseFloat(f[4]);
+            float pitch = Float.parseFloat(f[5]);
+            // NaN, infinity or a number far outside any world (a damaged or hand-edited file) is no home: it is never
+            // handed to the game's teleport
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !Float.isFinite(yaw)
+                    || !Float.isFinite(pitch) || Math.abs(x) > LIMIT || Math.abs(y) > LIMIT || Math.abs(z) > LIMIT) {
+                return Optional.empty();
+            }
+            return Optional.of(new Location(f[0], x, y, z, yaw, pitch));
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
     }
+
+    /** No real coordinate is beyond this (the world border stops at about 3.0e7). */
+    private static final double LIMIT = 3.0e7;
 
     private static String num(double d) {
         return String.format(Locale.ROOT, "%s", d);
