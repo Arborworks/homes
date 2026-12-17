@@ -58,6 +58,7 @@ restart() { # log
   wait_for 'Done (' 240
 }
 
+# /tp to whole-number x z puts the player at the block centre (x.5, z.5): that is the position /sethome stores, so the replay adds 0.5.
 # Compares the player's file with what the log acknowledged. ops: set:name:x:z | rename:a:b | del:name, in the order issued.
 # The file must equal the state after the first j ops for some j from (acknowledged ops) to (all issued ops): a kill may
 # lose or keep only ops that were never acknowledged, and never reorder or half-apply one.
@@ -90,7 +91,7 @@ for op in ops:
 def replay(n):
     st = {}
     for op in ops[:n]:
-        if op[0] == "set": st[op[1]] = (float(op[2]), float(op[3]))
+        if op[0] == "set": st[op[1]] = (float(op[2]) + 0.5, float(op[3]) + 0.5)
         elif op[0] == "rename": st[op[2]] = st.pop(op[1])
         else: st.pop(op[1], None)
     return st
