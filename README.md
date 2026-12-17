@@ -8,9 +8,9 @@ clean-room Minecraft 26.3 mod loader, built on its public API only.
 
 | Command | What it does |
 | --- | --- |
-| `/sethome [name]` | Save where you stand. No name = `home`. Same name again moves it. Up to 5 homes. |
+| `/sethome [name]` | Save where you stand. No name = `home`. Same name again moves it, after asking you to confirm. Up to 5 homes. |
 | `/home [name]` | Go there (action-bar "Welcome home"). Unknown names list your homes. |
-| `/delhome <name>` | Delete a home. |
+| `/delhome <name>` | Delete a home, after asking: the reply has a clickable **[Confirm]** (it runs `/delhome <name> confirm`, valid for 30 seconds). |
 | `/homes` | A screen with every home: Go / Delete (asks to confirm) buttons and a "Set home here" field. Without Arbor on the client, the list prints in chat. |
 | `/homes respawn [on\|off]` | Opt in to respawning at your default home (`home`) after a death, if it is safe; replaces a bed respawn while on. Off by default, per player. |
 | `/homes list`, `/homes rename <old> <new>`, `/homes help` | Chat list, rename, help. |
@@ -78,6 +78,8 @@ flat world in a temporary folder (deleted afterwards), with Arbor's test-server 
 2. **Second run, same world.** The bot is moved 20 blocks away and `/home` takes it back from the saved
    data (it was offline when the server stopped). The console puts stone where it stands; `/home`
    refuses ("not safe right now") and changes nothing.
+3. **Confirmations.** `/delhome home confirm` with no request says "Nothing to confirm"; `/sethome home` on an
+   existing home and `/delhome home` ask first and change nothing; the `confirm` form moves and deletes it.
 
 Game files are never in this repo: `MC_SERVER_JAR` (default `$ARBOR_DL/jar/server.jar`). The server
 only starts if the Minecraft EULA was accepted (`ARBOR_EULA_FILE`, see the top of `check.sh`). The

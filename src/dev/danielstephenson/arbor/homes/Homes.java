@@ -58,11 +58,28 @@ public final class Homes implements ArborMod {
     public void onLoad(ModContext context) {
         this.context = context;
         this.log = context.logger();
-        context.commands().command("sethome").optionalArgument("name", ArgType.WORD).executes(this::setHome);
+        context.commands().command("sethome").optionalArgument("name", ArgType.WORD)
+                .optionalArgument("confirm", ArgType.WORD).executes(this::setHome);
         context.commands().command("home").optionalArgument("name", ArgType.WORD)
                 .executes(s -> withPlayer(s, p -> go(p, s::reply, nameArg(s))));
-        context.commands().command("delhome").argument("name", ArgType.WORD).executes(s -> withPlayer(s, p -> {
-            s.reply(delete(p, nameArg(s)));
+        context.commands().command("delhome").argument("name", ArgType.WORD)
+                .optionalArgument("confirm", ArgType.WORD).executes(s -> withPlayer(s, p -> {
+            String name = nameArg(s);
+            if (!exists(p, name)) {
+                s.reply(unknown(p, name));
+                return;
+            }
+            // the question names the home AND where it is: a home moved or renamed in between is a different question
+            String target = "delhome " + name + "|" + describe(location(p, name));
+            if (!confirming(s)) {
+                confirm.ask(p.uuid(), target);
+                Confirm.prompt(p, "Delete home '" + name + "' (" + describe(location(p, name)) + ")? This cannot be undone.",
+                        "delhome " + name + " confirm");
+            } else if (confirm.take(p.uuid(), target)) {
+                s.reply(delete(p, name));
+            } else {
+                s.reply(nothingPending("/delhome " + name) + " (A request is void when the home was moved or changed.)");
+            }
         }));
         context.commands().command("homes")
                 .literal("list", c -> c.executes(s -> withPlayer(s, p -> s.reply(listText(p)))))
@@ -87,8 +104,8 @@ public final class Homes implements ArborMod {
         log.info("loaded: /sethome, /home, /delhome, /homes (game " + context.gameVersion() + ")");
     }
 
-    static final String HELP = "Homes: /sethome [name] saves where you stand (no name = 'home'); /home [name] takes you "
-            + "there; /homes opens your list (/homes list prints it); /homes rename <old> <new>; /delhome <name>. "
+    static final String HELP = "Homes: /sethome [name] saves where you stand (no name = 'home'; moving an existing home asks you to confirm); /home [name] takes you "
+            + "there; /homes opens your list (/homes list prints it); /homes rename <old> <new>; /delhome <name> (asks you to confirm). "
             + "Up to " + MAX_HOMES + " homes. Names: letters, digits, _ - .";
 
     private interface PlayerAction {
@@ -102,6 +119,22 @@ public final class Homes implements ArborMod {
             return;
         }
         action.run(who.get());
+    }
+
+    private final Confirm confirm = new Confirm();
+
+    /** True when the player typed the {@code confirm} word after the command. */
+    private static boolean confirming(CommandSender s) {
+        return s.args().has("confirm") && norm(s.args().string("confirm")).equals("confirm");
+    }
+
+    private static String nothingPending(String command) {
+        return "Nothing to confirm: run " + command + " first (a request lasts " + Confirm.TTL_SECONDS
+                + " seconds). Nothing was changed.";
+    }
+
+    private Location location(Player p, String name) {
+        return data(p).get(key(name)).flatMap(Homes::decode).get();
     }
 
     private static String nameArg(CommandSender s) {
@@ -140,6 +173,17 @@ public final class Homes implements ArborMod {
 
     private DataStore data(Player p) {
         return context.playerData(p.uuid());
+    }
+
+    /** True when a value is stored under the name, even one that cannot be read: an unreadable home is never silently replaced. */
+    private boolean present(Player p, String name) {
+        return data(p).get(key(name)).isPresent();
+    }
+
+    /** The spot of the home for a question, or a note when the stored value cannot be read. */
+    private String shownOld(Player p, String name) {
+        return data(p).get(key(name)).flatMap(Homes::decode).map(Homes::describe)
+                .map(d -> "at " + d).orElse("stored but unreadable (moving it replaces what is stored)");
     }
 
     private boolean exists(Player p, String name) {
@@ -218,7 +262,21 @@ public final class Homes implements ArborMod {
                 sender.reply(badName(name));
                 return;
             }
-            sender.reply(save(p, name));
+            if (!present(p, name)) {
+                sender.reply(save(p, name));
+                return;
+            }
+            // The question shows the old spot and the spot you stand on; the answer only counts if both are still true.
+            String target = "sethome " + name + "|" + shownOld(p, name) + "|" + describe(p.location());
+            if (!confirming(sender)) {
+                confirm.ask(p.uuid(), target);
+                Confirm.prompt(p, "Home '" + name + "' is " + shownOld(p, name) + ". Move it to where you stand ("
+                        + describe(p.location()) + ")? The old spot is forgotten.", "sethome " + name + " confirm");
+            } else if (confirm.take(p.uuid(), target)) {
+                sender.reply(save(p, name));
+            } else {
+                sender.reply(nothingPending("/sethome " + name) + " (A request is void when you moved or the home changed: ask again where you want it.)");
+            }
         });
     }
 
@@ -230,7 +288,7 @@ public final class Homes implements ArborMod {
     }
 
     String save(Player p, String name) {
-        boolean replacing = exists(p, name);
+        boolean replacing = present(p, name);
         if (!replacing && names(p).size() >= MAX_HOMES) {
             return "You already have " + MAX_HOMES + " homes (" + String.join(", ", names(p))
                     + "). Use /delhome <name> to free one, or /sethome <one of these> to move it.";
@@ -255,7 +313,7 @@ public final class Homes implements ArborMod {
         if (!NAME.matcher(to).matches()) {
             return badName(to);
         }
-        if (exists(p, to)) {
+        if (present(p, to)) {
             return "You already have a home named '" + to + "'.";
         }
         String value = data(p).get(key(from)).get();
@@ -352,7 +410,7 @@ public final class Homes implements ArborMod {
                 String name = fields.getOrDefault("name", "").trim();
                 if (id.equals("save")) {
                     String n = name.isEmpty() ? DEFAULT : norm(name);
-                    refresh(s, NAME.matcher(n).matches() ? save(p, n) : badName(n));
+                    trySave(s, n);
                 } else {
                     onClick(s, id);
                 }
@@ -368,20 +426,47 @@ public final class Homes implements ArborMod {
                 } else if (id.startsWith("del-")) {
                     String n = id.substring(4);
                     pendingDelete = n;
+                    pendingDeleteAt = exists(p, n) ? describe(location(p, n)) : "";
                     s.replace(confirmScreen(p, n));
                 } else if (id.equals("yes") && pendingDelete != null) {
                     String n = pendingDelete;
                     pendingDelete = null;
-                    refresh(s, delete(p, n));
+                    refresh(s, exists(p, n) && describe(location(p, n)).equals(pendingDeleteAt) ? delete(p, n)
+                            : "That home changed since the question; nothing was deleted.");
                 } else if (id.equals("no")) {
                     pendingDelete = null;
                     refresh(s, "");
                 } else if (id.equals("save")) {
-                    refresh(s, save(p, DEFAULT));
+                    trySave(s, DEFAULT);
+                } else if (id.equals("yes-move") && pendingMove != null) {
+                    String[] m = pendingMove;
+                    pendingMove = null;
+                    // only if the home and the spot are still what the question showed
+                    refresh(s, present(p, m[0]) && shownOld(p, m[0]).equals(m[1]) && describe(p.location()).equals(m[2])
+                            ? save(p, m[0]) : "You moved or the home changed since the question; nothing was changed. Press Set home here again.");
+                } else if (id.equals("no-move")) {
+                    pendingMove = null;
+                    refresh(s, "");
                 }
             }
 
             private String pendingDelete;
+            private String pendingDeleteAt = "";
+            private String[] pendingMove;
+
+            /** Set home here: a new name saves at once; an existing home asks first (the screen has no command to confirm). */
+            private void trySave(ScreenSession s, String n) {
+                if (!NAME.matcher(n).matches()) {
+                    refresh(s, badName(n));
+                } else if (!present(p, n)) {
+                    refresh(s, save(p, n));
+                } else {
+                    pendingMove = new String[] {n, shownOld(p, n), describe(p.location())};
+                    s.replace(UiScreen.builder("Move home?").root(Ui.frame(Ui.column(
+                            Ui.label("Home '" + n + "' is " + pendingMove[1] + ". Move it to where you stand (" + pendingMove[2] + ")? The old spot is forgotten."),
+                            Ui.row(Ui.button("yes-move", "Yes, move it"), Ui.button("no-move", "Keep it"))))).build());
+                }
+            }
 
             private void refresh(ScreenSession s, String note) {
                 s.replace(listScreen(p, note));

@@ -10,6 +10,8 @@
 # 2. Same world again: the bot is moved 20 blocks away and /home takes it back from the saved data
 #    (the player was offline when the server stopped). The console then puts stone where it stands
 #    and /home refuses ("not safe right now"), changing nothing.
+# 3. Deleting or overwriting asks first: /delhome confirm with no request does nothing; /sethome on an
+#    existing home and /delhome reply with a question; the same command plus "confirm" does it.
 # Loopback only (127.0.0.1), offline mode; the server is stopped by its own PID every time.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -67,6 +69,28 @@ wait "$BOT_PID" || true
 cat bot2.log
 expect 'got reply: .*is not safe right now' bot2.log "the unsafe-home reply"
 expect 'got reply: .*Your homes \(1 of 5\)' bot2.log "the /homes chat fallback (the bot has no Arbor client, so no screen opens)"
+# Destructive commands ask first: each step is one bot run, well inside the 30 s the request lasts.
+step() { # log command: the bot joins, runs one command, leaves
+  "${BOT[@]}" 6 --run="$2" > "$1" 2>&1 || true
+  cat "$1"
+}
+sleep 3
+step bot3.log "delhome home confirm"
+expect 'got reply: .*Nothing to confirm' bot3.log "confirm without a request does nothing"
+sleep 3
+step bot4.log "sethome home"
+expect 'got reply: .*Move it to where you stand' bot4.log "sethome on an existing home asks first"
+sleep 3
+step bot5.log "sethome home confirm"
+expect "got reply: .*Moved home 'home'" bot5.log "sethome confirm moves the home"
+sleep 3
+step bot6.log "delhome home"
+expect 'got reply: .*Delete home .home.*This cannot be undone' bot6.log "delhome asks first"
+if grep -q 'deleted$' console2.log; then echo "delhome deleted without confirm" >&2; exit 1; fi
+sleep 3
+step bot7.log "delhome home confirm"
+expect "got reply: .*Deleted home 'home'" bot7.log "delhome confirm deletes"
+wait_for "home 'home' of HomeBot deleted" 10
 stop_server
 grep -E 'arbor' console2.log | grep -v hooked
 
