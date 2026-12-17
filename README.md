@@ -37,7 +37,7 @@ Go (or `/home farm`) takes you there and says so above the hotbar:
 
 ![The action-bar text "Welcome home (farm), ArborDev" after going to the home farm](docs/media/homes-go-home.png)
 
-Names: up to 24 of `a-z 0-9 _ - .` (case is ignored). Needs Arbor 0.7.0 (server screens). Homes saved by
+Names: up to 24 of `a-z 0-9 _ - .` (case is ignored). Needs Arbor 0.8.0 (it never overwrites a data file it cannot read). Homes saved by
 the single-home version load unchanged as the home named `home`.
 
 - Homes are Arbor per-player data in a side file next to the server

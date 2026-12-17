@@ -7,8 +7,10 @@ cd "$(dirname "$0")/.."
 ARBOR_REPO="${ARBOR_REPO:-../arbor}"; [ -d "$ARBOR_REPO" ] || ARBOR_REPO=../mc-arbor
 ARBOR_REPO="$(cd "$ARBOR_REPO" && pwd)"
 ./gradlew --offline --console=plain -q -ParborRepo="$ARBOR_REPO" classes
+# FileDataStore (arbor's real saving code) is used by the crash tests: its classes are needed too
+(cd "$ARBOR_REPO" && ./gradlew --offline --console=plain -q :agent:classes)
 out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
-cp_="build/classes/java/main:$ARBOR_REPO/api/build/classes/java/main"
+cp_="build/classes/java/main:$ARBOR_REPO/api/build/classes/java/main:$ARBOR_REPO/agent/build/classes/java/main"
 "$JAVA_HOME/bin/javac" -d "$out" -cp "$cp_" $(find test -name '*.java')
 for t in $(cd test && find . -name '*Test.java' | sed 's|^\./||; s|\.java$||; s|/|.|g'); do
   "$JAVA_HOME/bin/java" -cp "$out:$cp_" "$t"
